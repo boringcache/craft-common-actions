@@ -87,6 +87,10 @@ inputs:
     description: "gate.yml's sccache"
     required: false
     default: "false"
+  boringcache:
+    description: "gate.yml's boringcache"
+    required: false
+    default: "false"
   writes:
     description: "Whether this run writes caches: pushes to the default branch and opted-in manual runs (true/false)"
     required: false
@@ -239,6 +243,17 @@ runs:
       uses: Mozilla-Actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
       with:
         version: v0.21.0
+
+    # BoringCache serves sccache through a local WebDAV endpoint, so the next step takes its WebDAV
+    # branch. Pull requests only read; pushes to the default branch and manual runs write.
+    - name: Connect sccache to BoringCache
+      if: inputs.sccache == 'true' && inputs.boringcache == 'true'
+      uses: boringcache/one@fbf926076f713dc7ae3e8fcfa7f1d80df4166974
+      with:
+        cli-version: v1.53.0
+        mode: sccache
+        trust-policy: auto
+        fail-on-cache-error: ${{ inputs.writes }}
 
     - name: Use sccache
       if: inputs.sccache == 'true'

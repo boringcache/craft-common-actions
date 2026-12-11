@@ -222,6 +222,11 @@ on:
         type: boolean
         required: false
         default: true
+      boringcache:
+        description: "With sccache: serve sccache from the BoringCache workspace named in the caller's .boringcache.toml instead of the GitHub Actions cache. Pull requests only read; pushes to the default branch and manual runs write. The caller grants the gate call `id-token: write`"
+        type: boolean
+        required: false
+        default: false
       sccache:
         description: "Also cache the workspace crates' compiled libraries (which rust-cache leaves out) with sccache in the GitHub Actions cache. It writes where the dependency cache is saved (pushes to the default branch, opted-in manual runs); other runs read those entries. SCCACHE_GHA_RW_MODE in `env` overrides that. Test executables are never cached. Its cache starts afresh when cache-version, a Cargo.toml or a build.rs changes; bump cache-version when files a procedural macro reads change (see the README)"
         type: boolean
@@ -578,6 +583,7 @@ jobs:
   build:
     permissions:
       contents: read
+      id-token: write
     needs: [main-ci-turn, select]
     # A skipped select (no select-os) still runs the build; a failed one does not, and neither does
     # a selection that runs no shard.
@@ -640,7 +646,7 @@ jobs:
       # Default-branch writes remain the default. Maintainers can explicitly opt manual branch runs
       # into branch-scoped writes; pull-request runs never save a cache.
       - name: Setup
-        uses: storytold/craft-common-actions/actions/gate-setup@main
+        uses: boringcache/craft-common-actions/actions/gate-setup@boringcache-sccache
         with:
           craft-fonts-ref: ${{ inputs.craft-fonts-ref }}
           require-craft-fonts: ${{ inputs.require-craft-fonts }}
@@ -660,6 +666,7 @@ jobs:
           cache-workspace-crates: ${{ inputs.cache-workspace-crates }}
           cold-build: ${{ inputs.cold-build }}
           sccache: ${{ inputs.sccache }}
+          boringcache: ${{ inputs.boringcache }}
           writes: ${{ github.event_name != 'pull_request' && (github.ref_name == github.event.repository.default_branch || (inputs.cache-save-on-dispatch && github.event_name == 'workflow_dispatch')) }}
           cache-paths: ${{ inputs.cache-paths }}
           cache-key: ${{ inputs.cache-key }}
@@ -888,6 +895,7 @@ jobs:
   lint:
     permissions:
       contents: read
+      id-token: write
     needs: [main-ci-turn, select]
     if: ${{ !cancelled() && needs.main-ci-turn.result != 'cancelled' && needs.main-ci-turn.outputs.run != 'false' && needs.select.result != 'failure' && inputs.lint-command != '' }}
     name: lint (${{ matrix.os }})
@@ -914,7 +922,7 @@ jobs:
           allow: ${{ inputs.unreached-rs-allow }}
 
       - name: Setup
-        uses: storytold/craft-common-actions/actions/gate-setup@main
+        uses: boringcache/craft-common-actions/actions/gate-setup@boringcache-sccache
         with:
           craft-fonts-ref: ${{ inputs.craft-fonts-ref }}
           require-craft-fonts: ${{ inputs.require-craft-fonts }}
@@ -933,6 +941,7 @@ jobs:
           cache-job: lint
           cache-save: ${{ github.event_name != 'pull_request' && (github.ref_name == github.event.repository.default_branch || (inputs.cache-save-on-dispatch && github.event_name == 'workflow_dispatch')) }}
           sccache: ${{ inputs.sccache }}
+          boringcache: ${{ inputs.boringcache }}
           writes: ${{ github.event_name != 'pull_request' && (github.ref_name == github.event.repository.default_branch || (inputs.cache-save-on-dispatch && github.event_name == 'workflow_dispatch')) }}
           caller-setup: "false"
 
@@ -949,6 +958,7 @@ jobs:
   gate:
     permissions:
       contents: read
+      id-token: write
     needs: [main-ci-turn, select, build]
     # A skipped select (no select-os, no test-shards) or build (no archive-command) still runs the
     # gate; a failed one does not, and neither does a selection that runs no shard. Without
@@ -988,7 +998,7 @@ jobs:
       # there is one), so the shards do not race each other for it. Shards that run the build
       # job's archive build nothing and restore no cache.
       - name: Setup
-        uses: storytold/craft-common-actions/actions/gate-setup@main
+        uses: boringcache/craft-common-actions/actions/gate-setup@boringcache-sccache
         with:
           craft-fonts-ref: ${{ inputs.craft-fonts-ref }}
           require-craft-fonts: ${{ inputs.require-craft-fonts }}
@@ -1009,6 +1019,7 @@ jobs:
           cache-workspace-crates: ${{ inputs.cache-workspace-crates }}
           cold-build: ${{ inputs.cold-build }}
           sccache: ${{ inputs.sccache }}
+          boringcache: ${{ inputs.boringcache }}
           writes: ${{ github.event_name != 'pull_request' && (github.ref_name == github.event.repository.default_branch || (inputs.cache-save-on-dispatch && github.event_name == 'workflow_dispatch')) }}
           cache-paths: ${{ inputs.cache-paths }}
           cache-key: ${{ inputs.cache-key }}
@@ -1163,6 +1174,7 @@ jobs:
   warm:
     permissions:
       contents: read
+      id-token: write
     needs: [main-ci-turn, select]
     if: >-
       ${{ !cancelled() && needs.main-ci-turn.result != 'cancelled' && needs.main-ci-turn.outputs.run != 'false' && needs.select.result == 'success' && inputs.warm-split && inputs.warm-command != ''
@@ -1187,7 +1199,7 @@ jobs:
       - *checkout
 
       - name: Setup
-        uses: storytold/craft-common-actions/actions/gate-setup@main
+        uses: boringcache/craft-common-actions/actions/gate-setup@boringcache-sccache
         with:
           craft-fonts-ref: ${{ inputs.craft-fonts-ref }}
           require-craft-fonts: ${{ inputs.require-craft-fonts }}
@@ -1208,6 +1220,7 @@ jobs:
           cache-workspace-crates: ${{ inputs.cache-workspace-crates }}
           cold-build: ${{ inputs.cold-build }}
           sccache: ${{ inputs.sccache }}
+          boringcache: ${{ inputs.boringcache }}
           writes: "true"
           cache-paths: ${{ inputs.cache-paths }}
           cache-key: ${{ inputs.cache-key }}
@@ -1445,6 +1458,7 @@ jobs:
   warm-merge:
     permissions:
       contents: read
+      id-token: write
     needs: [select, warm]
     if: ${{ !cancelled() && needs.warm.result == 'success' }}
     name: cache warm (${{ matrix.os }})
@@ -1472,7 +1486,7 @@ jobs:
       - *checkout
 
       - name: Setup
-        uses: storytold/craft-common-actions/actions/gate-setup@main
+        uses: boringcache/craft-common-actions/actions/gate-setup@boringcache-sccache
         with:
           craft-fonts-ref: ${{ inputs.craft-fonts-ref }}
           require-craft-fonts: ${{ inputs.require-craft-fonts }}
@@ -1495,6 +1509,7 @@ jobs:
           cache-workspace-crates: ${{ inputs.cache-workspace-crates }}
           cold-build: ${{ inputs.cold-build }}
           sccache: ${{ inputs.sccache }}
+          boringcache: ${{ inputs.boringcache }}
           writes: "true"
           cache-paths: ${{ inputs.cache-paths }}
           cache-key: ${{ inputs.cache-key }}
